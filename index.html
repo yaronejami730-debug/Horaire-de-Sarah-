@@ -313,7 +313,6 @@ $("save").onclick=async()=>{
   const m=minutes();
   if(!m){$("err").textContent="Choisis une durée ou indique tes horaires.";return}
   if(m>14*60){$("err").textContent="Plus de 14 h sur une journée : vérifie le début et la fin.";return}
-  if(months[selDate.slice(0,7)]?.statut==="paye"){$("err").textContent="Ce mois est déjà clôturé et payé.";return}
   const e={date:selDate,minutes:m,montant:Math.round(m/60*RATE*100)/100,taux:RATE,debut:useTimes?$("debut").value:null,fin:useTimes?$("fin").value:null};
   $("save").disabled=true;
   try{
@@ -329,6 +328,12 @@ $("save").onclick=async()=>{
 
 /* ---------- tirelire + récap ---------- */
 const mk=()=>cur.getFullYear()+"-"+pad(cur.getMonth()+1);
+/* Clôture : toujours un mois terminé. Mois affiché s'il est passé, sinon le mois précédent. */
+const closeTarget=()=>{const n=new Date(),now=n.getFullYear()+"-"+pad(n.getMonth()+1);
+  if(mk()<now)return new Date(cur.getFullYear(),cur.getMonth(),1);
+  return new Date(n.getFullYear(),n.getMonth()-1,1)};
+const keyOf=d=>d.getFullYear()+"-"+pad(d.getMonth()+1);
+const monthName=d=>d.toLocaleDateString("fr-FR",{month:"long"});
 const rangeList=(f,t)=>Object.values(entries).filter(e=>e.date>=f&&e.date<=t).sort((a,b)=>a.date.localeCompare(b.date));
 const fmtD=(d,y)=>parseISO(d).toLocaleDateString("fr-FR",y?{day:"numeric",month:"long",year:"numeric"}:{day:"numeric",month:"long"});
 const rangeLabel=(f,t)=>"du "+fmtD(f)+" au "+fmtD(t,1);
@@ -370,7 +375,7 @@ function renderRecap(){
       $("list").appendChild(h);
     }
     const li=document.createElement("li");
-    li.innerHTML='<div class="d"><b></b><small></small></div><div class="m"></div>'+(st==="paye"?"":'<button class="x" type="button">×</button>');
+    li.innerHTML='<div class="d"><b></b><small></small></div><div class="m"></div>'+'<button class="x" type="button">×</button>';
     li.querySelector("b").textContent=dayLabel(e.date);
     li.querySelector("small").textContent=e.debut?hm(e.debut)+" – "+hm(e.fin):"Durée choisie";
     li.querySelector(".m").innerHTML=fmtH(e.minutes)+"<small>"+fmtE(e.montant)+"</small>";
@@ -385,7 +390,9 @@ function renderRecap(){
   $("sms").href="#";
   $("wa").setAttribute("aria-disabled",off);$("sms").setAttribute("aria-disabled",off);
   $("pdf").disabled=off;
-  $("paid").disabled=off||st==="paye";
+  const t=closeTarget(),tk=keyOf(t),tPaid=(months[tk]||{}).statut==="paye";
+  $("paid").textContent=tPaid?"✅ "+monthName(t)+" est clôturé":"C'est payé, on clôture "+monthName(t);
+  $("paid").disabled=tPaid||!monthList(tk).length;
 }
 let rangeGo=null;
 function askRange(go){
@@ -410,7 +417,7 @@ function renderHello(){const p=$("prenom").value.trim();$("hello").textContent="
 function renderAll(){renderWeek();renderJar();renderRecap()}
 $("prev").onclick=()=>{cur.setMonth(cur.getMonth()-1);renderRecap()};
 $("next").onclick=()=>{cur.setMonth(cur.getMonth()+1);renderRecap()};
-$("paid").onclick=async()=>{if(confirm("Le patron a bien payé ce mois ? Il sera clôturé.")){try{await putMonth(mk())}catch(x){$("err2").textContent=x.message;return}renderRecap();burst($("paid"))}};
+$("paid").onclick=async()=>{const t=closeTarget();if(confirm("Le patron a bien payé "+monthName(t)+" ? Seul "+monthName(t)+" sera clôturé.")){try{await putMonth(keyOf(t))}catch(x){$("err2").textContent=x.message;return}cur=t;renderRecap();burst($("paid"))}};
 
 /* ---------- PDF ---------- */
 function buildPDF(f,t){
